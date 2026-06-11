@@ -1,0 +1,366 @@
+extern InitWindow
+extern WindowShouldClose
+extern BeginDrawing
+extern ClearBackground
+extern EndDrawing
+extern DrawCircle
+extern DrawLine
+extern DrawRectangle
+extern printf
+extern sin
+extern cos
+extern IsKeyDown
+extern IsKeyPressed
+extern GetFrameTime
+extern GetMouseX
+extern GetMouseY
+extern ullabs
+extern IsMouseButtonDown
+extern SetTargetFPS
+extern rand
+extern srand
+extern time
+extern memset
+extern memcpy
+extern memcmp
+extern malloc
+extern realloc
+extern free
+extern fopen
+extern fread
+extern fwrite
+extern fclose
+extern ColorTint
+extern ColorLerp
+
+// If your machine doesn't have "ullabs", uncomment the following code and remove "extern ullabs" from the code
+/*
+ullabs(a)! if a & 0x8000000000000000 -a; else a;
+*/
+
+playerx;
+playery;
+playera;
+
+W;
+H;
+W2;
+H2;
+
+WW;
+WH;
+CHS;
+
+RED;
+BLUE;
+GREEN;
+DIRT;
+STONE;
+SKYISH;
+
+// Entity:
+// Kind - K
+// X - X, Y - Y
+// Intern - I
+// KKKKK XXXXXXXXXXXXX YYYYYY IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII
+// 0     5             18     24                                       64
+
+entity_make(kind, x, y, intern)! (kind<<59)|(x&0x1fff<<45)|(y&0x3f<<39)|(intern&0x7fffffffff);
+entity_alloc() i {
+    i = 0;
+    while (i < 16) & (entities[i] != 0) i++;
+    i;
+}
+entity_gkind(ent)! ent>>59;
+entity_gx(ent)! (ent>>45)&0x1fff;
+entity_gy(ent)! (ent>>39)&0x3f;
+entity_gintern(ent)! ent&0x7fffffffff;
+
+ENONE;
+EPLAYER;
+EBLOCK;
+
+entities[16];
+chunks;
+
+// Block:
+// Kind - K
+// KKKKKKKK
+// 0        8
+
+// Chunk:
+// Block[960];
+
+daCo(itsz) ptr {
+    ptr = malloc(32);
+    *ptr = malloc(itsz*256);
+    *(ptr+8) = 0;
+    *(ptr+16) = 256;
+    *(ptr+24) = itsz;
+    ptr;
+}
+
+daPush(da, it)! {
+    if *(da+8) + 1 >= *(da+16) {
+        *(da+16) = *(da+16)*2;
+        *da = realloc(*da, *(da+16)**(da+24));
+    }
+    if it memcpy(*da+*(da+8)**(da+24), it, *(da+24));
+    else  memset(*da+*(da+8)**(da+24), 0,  *(da+24));
+    *(da+8) = *(da+8) + 1;
+    *da+(*(da+8)-1)**(da+24);
+}
+
+daGet(da, idx)! *da+idx**(da+24);
+
+daDe(da)! {
+    free(*da);
+    free(da);
+}
+
+seed;
+invblk;
+
+space_at(x, y) x16, i, y0, y1, j, y, ptr, lvl {
+    invblk = 255;
+    if x & 0x8000_0000_0000_0000 != 0 return &invblk;
+    x16 = x/16;
+    while x16 >= *(chunks+8) {
+        ptr = daPush(chunks, 0);
+        i = 0;
+        y0 = thash1(x16 + 696969*seed)%20;
+        y1 = thash1(x16+1 + 696969*seed)%20;
+        while i < 16 {
+            y = ((y1-y0)*i+y0*16)/16;
+            j = 0;
+            while j < y {
+                *(ptr + i+(60-j)*16) !8 2;
+                j++;
+            }
+            lvl = thash1(x16+i + 696969*seed)%2+3;
+            j = 0;
+            if (y-lvl)&0x8000_0000_0000_0000 == 0
+                while j < y-lvl {
+                    *(ptr + i+(60-j)*16) !8 3;
+                    j++;
+                }
+            *(ptr + i+(60-y)*16) !8 1;
+            i++;
+        }
+    }
+    (daGet(chunks, x16)+x%16+y%60*16);
+}
+space_get(x, y)! @8*space_at(x, y);
+space_set(x, y, blk)! *space_at(x, y) !8 blk;
+
+color_of(blk)!
+    if blk == 0
+        0;
+    else if blk == 1
+        GREEN;
+    else if blk == 2
+        DIRT;
+    else if blk == 3
+        STONE;
+    else
+        BLUE;
+
+// Taken from: https://nullprogram.com/blog/2018/07/31/#what-did-i-find
+thash1(x)! {
+    x = x&0xFFFF_FFFF;
+    x = x^(x >> 16);
+    x = (x*0x85ebca6b)&0xFFFF_FFFF;
+    x = x^(x >> 13);
+    x = (x*0xc2b2ae35)&0xFFFF_FFFF;
+    x = x^(x >> 16);
+    x;
+}
+
+magic;
+chunk[120];
+
+global main
+main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov, mx, my, px, py, cx, fptr {
+    ENONE = 0;
+    EPLAYER = 1;
+    EBLOCK = 2;
+
+    W = 640;
+    H = 480;
+    W2 = W/2;
+    H2 = H/2;
+    WW = 80;
+    WH = 60;
+
+    RED  = 0xFF0000FF;
+    BLUE = 0xFFFF0000;
+    GREEN = 0xFF00FF00;
+    DIRT = 0xFF3134B48;
+    STONE = 0xFF545454;
+    SKYISH = 0xFFBC4886;
+
+    entities[0] = entity_make(EPLAYER, 2, 2, 0);
+    chunks = daCo(960);
+
+    timer = 0;
+    itimer = 0;
+    pdir = 0;
+
+    srand(time(0));
+    seed = thash1(rand());
+
+    CHS = 6;
+    cx = 0;
+
+    InitWindow(W, H, "Das spiel");
+    SetTargetFPS(60);
+    while !WindowShouldClose() {
+        BeginDrawing();
+        ClearBackground(SKYISH);
+
+        mx = GetMouseX();
+        my = GetMouseY();
+        if mx&0x8000_0000!=0 mx = 0;
+        else if ullabs(mx-mx%8) < ullabs(mx-mx%8+8) mx = ullabs(mx-mx%8);
+        else                                   mx = ullabs(mx-mx%8+8);
+        if my&0x8000_0000!=0 my = 0;
+        else if ullabs(my-my%8) < ullabs(my-my%8+8) my = ullabs(my-my%8);
+        else                                   my = ullabs(my-my%8+8);
+        mx /= 8;
+        my /= 8;
+        timer = fpAdd(timer, GetFrameTime()float);
+        itimer = fpAdd(itimer, GetFrameTime()float);
+        if fpGth(timer, 0x3FA47AE147AE147B) {
+            timer = 0;
+            tick = 1;
+        } else tick = 0;
+        if fpGth(itimer, 0x3FAEB851EB851EB8) {
+            itimer = 0;
+            itick = 1;
+            pdir!!;
+        } else itick = 0;
+
+        i = 0; // Space render loop
+        while i < 4800 {
+            ent = space_get(i%80+cx, i/80);
+            if ent != 0
+                DrawRectangle((i%80)*8, (i/80)*8, 8, 8, color_of(ent));
+            i++;
+        }
+
+        i = 0; // Entity render loop
+        while i < 16 {
+            ent = entities[i];
+            entk = entity_gkind(ent);
+            entx = entity_gx(ent);
+            enty = entity_gy(ent);
+            enti = entity_gintern(ent);
+            if entk == EPLAYER {
+                DrawRectangle((entity_gx(ent)-cx)*8, entity_gy(ent)*8, 8, 8, RED);
+                px = mx;
+                if (px < entx-cx-3) & ((entx-cx-3)&0x8000_0000_0000_0000==0) px = entx-cx-3;
+                else if px > entx-cx+3 px = entx-cx+3;
+                py = my;
+                if (py < enty-3) & ((enty-3)&0x8000_0000_0000_0000==0) py = enty-3;
+                else if py > enty+3 py = enty+3;
+
+                DrawCircle(px*8+4, py*8+4, RED, float 0x4010000000000000);
+            }
+            i++;
+        }
+
+        i = 0; // Update loop
+        while i < 16 {
+            ent = entities[i];
+            entk = entity_gkind(ent);
+            entx = entity_gx(ent);
+            enty = entity_gy(ent);
+            enti = entity_gintern(ent);
+            if enti&0x60_0000_0000 {
+                enti |= 0xffff_ffc0_0000_0000;
+            }
+            if entk == EPLAYER {
+                if itick {
+                    if IsKeyDown('A')&1 {
+                        if !space_get(entx-1, enty) & (entx != 0) entx--;
+                    }
+                    else if IsKeyDown('D')&1 {
+                        if !space_get(entx+1, enty) entx++;
+                    }
+                    if (IsKeyDown(' ')&1) & ((enty == WH-1)|(space_get(entx, enty+1)!=0)) {
+                        enti = -1;
+                    }
+                    px = mx;
+                    if (px < entx-cx-3) & ((entx-cx-3)&0x8000_0000_0000_0000==0) px = entx-cx-3;
+                    else if px > entx-cx+3 px = entx-cx+3;
+                    py = my;
+                    if (py < enty-3) & ((enty-3)&0x8000_0000_0000_0000==0) py = enty-3;
+                    else if py > enty+3 py = enty+3;
+                    if IsMouseButtonDown(1)&1 space_set(px+cx, py, 1);
+                    if IsMouseButtonDown(0)&1 space_set(px+cx, py, 0);
+                }
+                if tick {
+                    j = 0;
+                    if enti & 0x8000_0000_0000_0000
+                        while -j <= -enti {
+                            if space_get(entx, enty+j) != 0 {
+                                enty += j+1;
+                                enti = 0;
+                                break;
+                            }
+                            j--;
+                        }
+                    else
+                        while j <= enti {
+                            if space_get(entx, enty+j) != 0 {
+                                enty += j-1;
+                                enti = 0;
+                                break;
+                            }
+                            j++;
+                        }
+                    enty += enti;
+                    enti += 1;
+                    if (enty > WH-1) {
+                        enti = 0;
+                        enty = WH-1;
+                    }
+                }
+                cx = entx-entx%40;
+                if cx != 0 cx -= 20;
+            }
+            entities[i] = entity_make(entk, entx, (enty+60)%60, enti);
+            i++;
+        }
+
+        if IsKeyPressed('I')&1 {
+            fptr = fopen("game.sav", "wb");
+            fwrite("GOOD", 1, 4, fptr);
+            fwrite(&seed, 1, 8, fptr);
+            fwrite(&entities, 1, 128, fptr);
+            fwrite(chunks+8, 1, 8, fptr);
+            fwrite(*chunks, 1, *(chunks+8)*960, fptr);
+            fclose(fptr);
+        }
+
+        if IsKeyPressed('O')&1 {
+            fptr = fopen("game.sav", "rb");
+            fread(&magic, 1, 4, fptr);
+            if !memcmp(&magic, "GOOD", 4) {
+                fread(&seed, 1, 8, fptr);
+                fread(&entities, 1, 128, fptr);
+                fread(&i, 1, 8, fptr);
+                *(chunks+8) = 0;
+                j = 0;
+                while j < i {
+                    fread(&chunk, 1, 960, fptr);
+                    daPush(chunks, &chunk);
+                    j++;
+                }
+            }
+            fclose(fptr);
+        }
+
+        EndDrawing();
+    }
+}
