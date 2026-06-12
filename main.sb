@@ -32,6 +32,8 @@ extern fwrite
 extern fclose
 extern ColorTint
 extern ColorLerp
+extern sprintf
+extern DrawText
 
 // If your machine doesn't have "ullabs", uncomment the following code and remove "extern ullabs" from the code
 /*
@@ -40,7 +42,6 @@ ullabs(a)! if a & 0x8000000000000000 -a; else a;
 
 playerx;
 playery;
-playera;
 
 W;
 H;
@@ -78,7 +79,7 @@ entity_gintern(ent)! ent&0x7fffffffff;
 
 ENONE;
 EPLAYER;
-EBLOCK;
+EINV;
 
 entities[16];
 chunks;
@@ -179,11 +180,13 @@ thash1(x)! {
 magic;
 chunk[120];
 
+textbuf[6];
+
 global main
-main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov, mx, my, px, py, cx, fptr {
+main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, timer, itimer, tick, itick, pdir, mov, mx, my, px, py, cx, fptr {
     ENONE = 0;
     EPLAYER = 1;
-    EBLOCK = 2;
+    EINV = 2;
 
     W = 640;
     H = 480;
@@ -200,6 +203,7 @@ main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov,
     SKYISH = 0xFFBC4886;
 
     entities[0] = entity_make(EPLAYER, 2, 2, 0);
+    entities[1] = entity_make(EINV, 0, 0, 0);
     chunks = daCo(960);
 
     timer = 0;
@@ -266,6 +270,16 @@ main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov,
 
                 DrawCircle(px*8+4, py*8+4, RED, float 0x4010000000000000);
             }
+            if entk == EINV {
+                j = 0;
+                while j < 3 {
+                    DrawRectangle(0+j*18, 0, 18, 18, {if (enti>>24)&0xf == j 0xFFFFFFFF; else 0xFF000000;});
+                    DrawRectangle(2+j*18, 2, 16, 16, color_of(j+1));
+                    sprintf(&textbuf, "%02d", (enti>>j*6)&0x3F);
+                    DrawText(&textbuf, 6+j*18, 14, 8, 0xFF000000);
+                    j++;
+                }
+            }
             i++;
         }
 
@@ -296,8 +310,28 @@ main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov,
                     py = my;
                     if (py < enty-3) & ((enty-3)&0x8000_0000_0000_0000==0) py = enty-3;
                     else if py > enty+3 py = enty+3;
-                    if IsMouseButtonDown(1)&1 space_set(px+cx, py, 1);
-                    if IsMouseButtonDown(0)&1 space_set(px+cx, py, 0);
+                    if (IsMouseButtonDown(1)&1) & (space_get(px+cx, py)==0) {
+                        ent2 = entities[1];
+                        ent2i = entity_gintern(ent2);
+                        j = (ent2i>>24)&0xF;
+                        pdir = (ent2i>>j*6)&0x3F;
+                        if pdir != 0 {
+                            ent2i &= ~(0x3F<<j*6);
+                            ent2i |= (pdir-1)&0x3F<<j*6;
+                            entities[1] = entity_make(2, 0, 0, ent2i);
+                            space_set(px+cx, py, j+1);
+                        }
+                    }
+                    if IsMouseButtonDown(0)&1 {
+                        j = space_get(px+cx, py)-1;
+                        ent2 = entities[1];
+                        ent2i = entity_gintern(ent2);
+                        pdir = (ent2i>>j*6);
+                        ent2i &= ~(0x3F<<j*6);
+                        ent2i |= (pdir+1)&0x3F<<j*6;
+                        entities[1] = entity_make(2, 0, 0, ent2i);
+                        space_set(px+cx, py, 0);
+                    }
                 }
                 if tick {
                     j = 0;
@@ -328,6 +362,17 @@ main() i, j, ent, entk, entx, enty, enti, timer, itimer, tick, itick, pdir, mov,
                 }
                 cx = entx-entx%40;
                 if cx != 0 cx -= 20;
+            }
+            if entk == EINV {
+                if itick {
+                    if IsKeyDown('1')&1 {
+                        enti = enti&~0xf000000;
+                    } else if IsKeyDown('2')&1 {
+                        enti = enti&~0xf000000|0x1000000;
+                    } else if IsKeyDown('3')&1 {
+                        enti = enti&~0xf000000|0x2000000;
+                    }
+                }
             }
             entities[i] = entity_make(entk, entx, (enty+60)%60, enti);
             i++;
