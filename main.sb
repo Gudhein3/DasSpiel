@@ -53,6 +53,7 @@ WH;
 CHS;
 
 RED;
+BRIGHTRED;
 BLUE;
 GREEN;
 DIRT;
@@ -196,6 +197,7 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
     WH = 60;
 
     RED  = 0xFF0000FF;
+    BRIGHTRED = 0xFF8080FF;
     BLUE = 0xFFFF0000;
     GREEN = 0xFF00FF00;
     DIRT = 0xFF3134B48;
@@ -268,7 +270,7 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
                 if (py < enty-3) & ((enty-3)&0x8000_0000_0000_0000==0) py = enty-3;
                 else if py > enty+3 py = enty+3;
 
-                DrawCircle(px*8+4, py*8+4, RED, float 0x4010000000000000);
+                DrawCircle(px*8+4, py*8+4, BRIGHTRED, float 0x4010000000000000);
             }
             if entk == EINV {
                 j = 0;
