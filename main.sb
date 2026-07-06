@@ -67,16 +67,17 @@ SKYISH;
 // KKKKK XXXXXXXXXXXXX YYYYYY IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII
 // 0     5             18     24                                       64
 
-entity_make(kind, x, y, intern)! (kind<<59)|(x&0x1fff<<45)|(y&0x3f<<39)|(intern&0x7fffffffff);
-entity_alloc() i {
+entity_make(kind, x, y, intern) (kind<<59)|(x&0x1fff<<45)|(y&0x3f<<39)|(intern&0x7fffffffff);
+entity_alloc() {
+    auto i;
     i = 0;
     while (i < 16) & (entities[i] != 0) i++;
     i;
 }
-entity_gkind(ent)! ent>>59;
-entity_gx(ent)! (ent>>45)&0x1fff;
-entity_gy(ent)! (ent>>39)&0x3f;
-entity_gintern(ent)! ent&0x7fffffffff;
+entity_gkind(ent) ent>>59;
+entity_gx(ent) (ent>>45)&0x1fff;
+entity_gy(ent) (ent>>39)&0x3f;
+entity_gintern(ent) ent&0x7fffffffff;
 
 ENONE;
 EPLAYER;
@@ -93,7 +94,8 @@ chunks;
 // Chunk:
 // Block[960];
 
-daCo(itsz) ptr {
+daCo(itsz) {
+    auto ptr;
     ptr = malloc(32);
     *ptr = malloc(itsz*256);
     *(ptr+8) = 0;
@@ -102,7 +104,7 @@ daCo(itsz) ptr {
     ptr;
 }
 
-daPush(da, it)! {
+daPush(da, it) {
     if *(da+8) + 1 >= *(da+16) {
         *(da+16) = *(da+16)*2;
         *da = realloc(*da, *(da+16)**(da+24));
@@ -113,9 +115,9 @@ daPush(da, it)! {
     *da+(*(da+8)-1)**(da+24);
 }
 
-daGet(da, idx)! *da+idx**(da+24);
+daGet(da, idx) *da+idx**(da+24);
 
-daDe(da)! {
+daDe(da) {
     free(*da);
     free(da);
 }
@@ -123,22 +125,30 @@ daDe(da)! {
 seed;
 invblk;
 
-space_at(x, y) x16, i, y0, y1, j, y, ptr, lvl {
+space_at(x, y) {
     invblk = 255;
     if x & 0x8000_0000_0000_0000 != 0 return &invblk;
+    auto x16;
     x16 = x/16;
     while x16 >= *(chunks+8) {
+        auto ptr;
         ptr = daPush(chunks, 0);
+        auto i;
         i = 0;
+        auto y0;
+        auto y1;
         y0 = thash1(x16 + 696969*seed)%20;
         y1 = thash1(x16+1 + 696969*seed)%20;
         while i < 16 {
+            auto y;
             y = ((y1-y0)*i+y0*16)/16;
+            auto j;
             j = 0;
             while j < y {
                 *(ptr + i+(60-j)*16) !8 2;
                 j++;
             }
+            auto lvl;
             lvl = thash1(x16+i + 696969*seed)%2+3;
             j = 0;
             if (y-lvl)&0x8000_0000_0000_0000 == 0
@@ -152,10 +162,10 @@ space_at(x, y) x16, i, y0, y1, j, y, ptr, lvl {
     }
     (daGet(chunks, x16)+x%16+y%60*16);
 }
-space_get(x, y)! @8*space_at(x, y);
-space_set(x, y, blk)! *space_at(x, y) !8 blk;
+space_get(x, y) @8*space_at(x, y);
+space_set(x, y, blk) *space_at(x, y) !8 blk;
 
-color_of(blk)!
+color_of(blk)
     if blk == 0
         0;
     else if blk == 1
@@ -168,7 +178,7 @@ color_of(blk)!
         BLUE;
 
 // Taken from: https://nullprogram.com/blog/2018/07/31/#what-did-i-find
-thash1(x)! {
+thash1(x) {
     x = x&0xFFFF_FFFF;
     x = x^(x >> 16);
     x = (x*0x85ebca6b)&0xFFFF_FFFF;
@@ -184,7 +194,18 @@ chunk[120];
 textbuf[6];
 
 global main
-main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, timer, itimer, tick, itick, pdir, mov, mx, my, px, py, cx, fptr {
+main() {
+    auto i; // TODO: They should be declared before usage, not at start of the function
+    auto j;
+    auto timer;
+    auto itimer;
+    auto tick;
+    auto itick;
+    auto pdir;
+    auto mov;
+    auto cx;
+    auto fptr;
+
     ENONE = 0;
     EPLAYER = 1;
     EINV = 2;
@@ -223,6 +244,8 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
     while !WindowShouldClose() {
         BeginDrawing();
         ClearBackground(SKYISH);
+        auto mx;
+        auto my;
 
         mx = GetMouseX();
         my = GetMouseY();
@@ -246,6 +269,17 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
             pdir!!;
         } else itick = 0;
 
+        auto ent;
+        auto entk;
+        auto entx;
+        auto enty;
+        auto enti;
+        auto ent2;
+        auto ent2k;
+        auto ent2x;
+        auto ent2y;
+        auto ent2i;
+
         i = 0; // Space render loop
         while i < 4800 {
             ent = space_get(i%80+cx, i/80);
@@ -263,6 +297,8 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
             enti = entity_gintern(ent);
             if entk == EPLAYER {
                 DrawRectangle((entity_gx(ent)-cx)*8, entity_gy(ent)*8, 8, 8, RED);
+                auto px;
+                auto py;
                 px = mx;
                 if (px < entx-cx-3) & ((entx-cx-3)&0x8000_0000_0000_0000==0) px = entx-cx-3;
                 else if px > entx-cx+3 px = entx-cx+3;
@@ -304,8 +340,10 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
                         if !space_get(entx+1, enty) entx++;
                     }
                     if (IsKeyDown(' ')&1) & ((enty == WH-1)|(space_get(entx, enty+1)!=0)) {
-                        enti = -1;
+                        enti = -2;
                     }
+                    auto px;
+                    auto py;
                     px = mx;
                     if (px < entx-cx-3) & ((entx-cx-3)&0x8000_0000_0000_0000==0) px = entx-cx-3;
                     else if px > entx-cx+3 px = entx-cx+3;
@@ -315,22 +353,25 @@ main() i, j, ent, entk, entx, enty, enti, ent2, ent2k, ent2x, ent2y, ent2i, time
                     if (IsMouseButtonDown(1)&1) & (space_get(px+cx, py)==0) {
                         ent2 = entities[1];
                         ent2i = entity_gintern(ent2);
+                        auto cnt;
                         j = (ent2i>>24)&0xF;
-                        pdir = (ent2i>>j*6)&0x3F;
-                        if pdir != 0 {
+                        cnt = (ent2i>>j*6)&0x3F;
+                        if cnt != 0 {
                             ent2i &= ~(0x3F<<j*6);
-                            ent2i |= (pdir-1)&0x3F<<j*6;
+                            ent2i |= (cnt-1)&0x3F<<j*6;
                             entities[1] = entity_make(2, 0, 0, ent2i);
                             space_set(px+cx, py, j+1);
                         }
                     }
                     if IsMouseButtonDown(0)&1 {
-                        j = space_get(px+cx, py)-1;
+                        auto blkid;
+                        blkid = space_get(px+cx, py)-1;
                         ent2 = entities[1];
                         ent2i = entity_gintern(ent2);
-                        pdir = (ent2i>>j*6);
-                        ent2i &= ~(0x3F<<j*6);
-                        ent2i |= (pdir+1)&0x3F<<j*6;
+                        auto cnt;
+                        cnt = (ent2i>>blkid*6);
+                        ent2i &= ~(0x3F<<blkid*6);
+                        ent2i |= (cnt+1)&0x3F<<blkid*6;
                         entities[1] = entity_make(2, 0, 0, ent2i);
                         space_set(px+cx, py, 0);
                     }
